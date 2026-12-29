@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#061b27">
+    <title>Coral Capstan — A reef exploration game</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="masthead">
+        <a class="wordmark" href="#" aria-label="Coral Capstan home">
+          <span class="wordmark-mark" aria-hidden="true">✳</span>
+          <span>CORAL <strong>CAPSTAN</strong></span>
+        </a>
+        <div class="edition">REEF EXPLORATION · PHASE 01</div>
+      </header>
+
+      <section class="intro" aria-labelledby="game-title">
+        <div>
+          <p class="eyebrow"><span class="live-dot"></span> FIELD NOTES · 01</p>
+          <h1 id="game-title">The reef is <em>calling.</em></h1>
+          <p class="intro-copy">Take the little barge out, find the glow spores, and see what stirs below.</p>
+        </div>
+        <button class="pause-button" id="pauseButton" type="button" aria-label="Pause game" disabled>
+          <span aria-hidden="true">Ⅱ</span> <span class="pause-label">PAUSE</span>
+        </button>
+      </section>
+
+      <section class="game-frame" aria-label="Coral Capstan game">
+        <div class="game-topbar">
+          <div class="location"><span class="location-icon" aria-hidden="true">⌁</span> AZURE SHELF <span class="separator">/</span> ZONE 01</div>
+          <div class="dive-status"><span class="live-dot"></span><span id="statusText">READY TO DIVE</span></div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="gameCanvas" tabindex="0" aria-label="Underwater reef. Steer the barge and collect glowing spores." role="img"></canvas>
+          <div class="hud" aria-hidden="true">
+            <div class="hud-card">
+              <span class="hud-label">GLOW SPORES</span>
+              <span class="hud-value"><span id="sporeCount">00</span><span class="hud-unit"> found</span></span>
+            </div>
+            <div class="hud-card hud-depth">
+              <span class="hud-label">DEPTH</span>
+              <span class="hud-value"><span id="depthValue">018</span><span class="hud-unit"> m</span></span>
+            </div>
+          </div>
+
+          <div class="screen-overlay" id="startOverlay">
+            <div class="overlay-card">
+              <span class="overlay-kicker">A QUIET PATCH OF OCEAN</span>
+              <h2>Make a little<br><em>light.</em></h2>
+              <p>Steer through the reef and send out a sonar pulse to gather the drifting glow spores.</p>
+              <button class="primary-button" id="startButton" type="button">BEGIN EXPLORATION <span aria-hidden="true">↗</span></button>
+            </div>
+          </div>
+
+          <div class="screen-overlay is-hidden" id="pauseOverlay">
+            <div class="overlay-card compact-card">
+              <span class="overlay-kicker">DIVE PAUSED</span>
+              <h2>Take your <em>time.</em></h2>
+              <button class="primary-button" id="resumeButton" type="button">BACK TO THE REEF <span aria-hidden="true">↗</span></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="game-bottombar">
+          <div class="controls-copy">
+            <span class="control-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>STEER</span></span>
+            <span class="control-hint"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> <span>OR</span></span>
+            <span class="control-hint"><kbd>SPACE</kbd> <span>SONAR PULSE</span></span>
+          </div>
+          <button class="sonar-button" id="sonarButton" type="button" aria-label="Send out a sonar pulse">
+            <span class="sonar-icon" aria-hidden="true">◎</span> SONAR
+          </button>
+        </div>
+
+        <div class="touch-controls" aria-label="Touch controls">
+          <div class="touch-pad">
+            <button type="button" data-control="up" aria-label="Steer up">↑</button>
+            <button type="button" data-control="left" aria-label="Steer left">←</button>
+            <button type="button" data-control="down" aria-label="Steer down">↓</button>
+            <button type="button" data-control="right" aria-label="Steer right">→</button>
+          </div>
+          <button class="touch-sonar" id="touchSonarButton" type="button">SONAR ◎</button>
+        </div>
+      </section>
+
+      <footer class="page-footer">
+        <span>DRIFT SLOW · LOOK CLOSE</span>
+        <span class="footer-coordinate">36° 08′ N &nbsp; 128° 04′ W</span>
+      </footer>
+      <p class="sr-only" id="announcement" aria-live="polite"></p>
+    </main>
+    <script src="game.js" defer></script>
+  </body>
+</html>

@@ -1,0 +1,527 @@
+(() => {
+  const canvas = document.querySelector("#gameCanvas");
+  const context = canvas.getContext("2d");
+  const startButton = document.querySelector("#startButton");
+  const resumeButton = document.querySelector("#resumeButton");
+  const pauseButton = document.querySelector("#pauseButton");
+  const sonarButton = document.querySelector("#sonarButton");
+  const touchSonarButton = document.querySelector("#touchSonarButton");
+  const startOverlay = document.querySelector("#startOverlay");
+  const pauseOverlay = document.querySelector("#pauseOverlay");
+  const statusText = document.querySelector("#statusText");
+  const sporeCount = document.querySelector("#sporeCount");
+  const depthValue = document.querySelector("#depthValue");
+  const announcement = document.querySelector("#announcement");
+  const controlButtons = document.querySelectorAll("[data-control]");
+  const keysDown = new Set();
+  const touchDown = new Set();
+  const particles = [];
+  const spores = [];
+  const coralBeds = [];
+  const pulses = [];
+
+  let width = 0;
+  let height = 0;
+  let mode = "ready";
+  let lastFrame = 0;
+  let elapsed = 0;
+  let collected = 0;
+  let announceTimer = 0;
+
+  const barge = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    radius: 25
+  };
+
+  function resizeCanvas() {
+    const bounds = canvas.getBoundingClientRect();
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    width = bounds.width;
+    height = bounds.height;
+    canvas.width = Math.round(width * pixelRatio);
+    canvas.height = Math.round(height * pixelRatio);
+    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+    if (!barge.x) {
+      barge.x = width * 0.23;
+      barge.y = height * 0.53;
+    } else {
+      barge.x = Math.min(width - 55, Math.max(55, barge.x));
+      barge.y = Math.min(height - 100, Math.max(90, barge.y));
+    }
+
+    seedWorld();
+    draw();
+  }
+
+  function seedWorld() {
+    particles.length = 0;
+    spores.length = 0;
+    coralBeds.length = 0;
+
+    const particleCount = Math.max(34, Math.floor((width * height) / 8000));
+    for (let i = 0; i < particleCount; i += 1) {
+      particles.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        size: 0.5 + Math.random() * 1.8,
+        speed: 5 + Math.random() * 15,
+        drift: (Math.random() - 0.5) * 7,
+        phase: Math.random() * Math.PI * 2,
+        alpha: 0.15 + Math.random() * 0.4
+      });
+    }
+
+    for (let i = 0; i < 13; i += 1) {
+      coralBeds.push({
+        x: (i / 12) * width + (Math.random() - 0.5) * 34,
+        height: height * (0.13 + Math.random() * 0.16),
+        width: 18 + Math.random() * 25,
+        hue: [157, 176, 187, 322, 267][i % 5],
+        phase: Math.random() * Math.PI * 2,
+        type: i % 3
+      });
+    }
+
+    for (let i = 0; i < 8; i += 1) {
+      spores.push({
+        x: width * (0.34 + Math.random() * 0.62),
+        y: height * (0.2 + Math.random() * 0.51),
+        phase: Math.random() * Math.PI * 2,
+        size: 3 + Math.random() * 2,
+        found: false
+      });
+    }
+  }
+
+  function drawBackground(time) {
+    const gradient = context.createLinearGradient(0, 0, 0, height);
+    gradient.addColorStop(0, "#125266");
+    gradient.addColorStop(0.38, "#0b3b50");
+    gradient.addColorStop(0.73, "#082b3c");
+    gradient.addColorStop(1, "#071f30");
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, width, height);
+
+    const glow = context.createRadialGradient(width * 0.48, height * 0.4, 8, width * 0.48, height * 0.4, width * 0.54);
+    glow.addColorStop(0, "rgba(90, 211, 176, 0.15)");
+    glow.addColorStop(1, "rgba(90, 211, 176, 0)");
+    context.fillStyle = glow;
+    context.fillRect(0, 0, width, height);
+
+    context.save();
+    context.globalCompositeOperation = "screen";
+    for (let i = 0; i < 5; i += 1) {
+      const base = width * (0.12 + i * 0.2);
+      const sway = Math.sin(time * 0.17 + i * 1.4) * width * 0.025;
+      context.beginPath();
+      context.moveTo(base + sway, 0);
+      context.lineTo(base + width * 0.1 + sway, 0);
+      context.lineTo(base + width * 0.34 + sway * 0.5, height * 0.8);
+      context.lineTo(base + width * 0.02 + sway * 0.3, height * 0.8);
+      context.closePath();
+      const ray = context.createLinearGradient(0, 0, 0, height * 0.8);
+      ray.addColorStop(0, "rgba(158, 255, 215, 0.095)");
+      ray.addColorStop(1, "rgba(117, 244, 198, 0)");
+      context.fillStyle = ray;
+      context.fill();
+    }
+    context.restore();
+
+    context.save();
+    context.globalAlpha = 0.12;
+    context.strokeStyle = "#9effd4";
+    context.lineWidth = 1;
+    for (let i = 0; i < 10; i += 1) {
+      const y = height * (0.11 + i * 0.061);
+      context.beginPath();
+      context.moveTo(0, y);
+      for (let x = 0; x <= width; x += 22) {
+        context.lineTo(x, y + Math.sin(x * 0.018 + time * 0.65 + i) * 3);
+      }
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function drawSeabed(time) {
+    const floor = height * 0.82;
+    context.beginPath();
+    context.moveTo(0, floor);
+    for (let x = 0; x <= width; x += 20) {
+      context.lineTo(x, floor + Math.sin(x * 0.013 + time * 0.08) * 4 + Math.sin(x * 0.032) * 2);
+    }
+    context.lineTo(width, height);
+    context.lineTo(0, height);
+    context.closePath();
+    const sand = context.createLinearGradient(0, floor, 0, height);
+    sand.addColorStop(0, "#123b42");
+    sand.addColorStop(0.48, "#0d3038");
+    sand.addColorStop(1, "#08242e");
+    context.fillStyle = sand;
+    context.fill();
+
+    context.save();
+    context.globalAlpha = 0.23;
+    for (let i = 0; i < 36; i += 1) {
+      const x = (i / 36) * width;
+      const y = floor + 12 + Math.sin(i * 5.2) * 11;
+      context.fillStyle = i % 3 === 0 ? "#56b78e" : "#b4ad75";
+      context.beginPath();
+      context.ellipse(x, y, 4 + (i % 5), 1.2, 0, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  }
+
+  function drawCoral(coral, time) {
+    const floor = height * 0.84;
+    const stemHeight = coral.height;
+    const sway = Math.sin(time * 0.75 + coral.phase) * 5;
+    const stemX = coral.x;
+    const baseY = floor + 3;
+    const topY = baseY - stemHeight;
+    const color = `hsl(${coral.hue} 77% 65%)`;
+
+    context.save();
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    context.shadowColor = color;
+    context.shadowBlur = 12;
+
+    if (coral.type === 0) {
+      context.strokeStyle = color;
+      context.lineWidth = Math.max(3, coral.width * 0.19);
+      for (let branch = -1; branch <= 1; branch += 1) {
+        const offset = branch * coral.width * 0.32;
+        const heightScale = branch === 0 ? 1 : 0.73;
+        context.beginPath();
+        context.moveTo(stemX + offset * 0.25, baseY);
+        context.bezierCurveTo(stemX + offset * 0.2, baseY - stemHeight * 0.34, stemX + offset + sway, baseY - stemHeight * 0.56, stemX + offset * 0.6 + sway, baseY - stemHeight * heightScale);
+        context.stroke();
+        context.fillStyle = `hsla(${coral.hue} 90% 78% / 0.8)`;
+        context.beginPath();
+        context.arc(stemX + offset * 0.6 + sway, baseY - stemHeight * heightScale, coral.width * 0.17, 0, Math.PI * 2);
+        context.fill();
+      }
+    } else if (coral.type === 1) {
+      context.strokeStyle = color;
+      context.lineWidth = Math.max(2, coral.width * 0.13);
+      context.beginPath();
+      context.moveTo(stemX, baseY);
+      context.bezierCurveTo(stemX - sway, baseY - stemHeight * 0.35, stemX + sway, baseY - stemHeight * 0.7, stemX + sway * 0.4, topY);
+      context.stroke();
+      for (let branch = 0; branch < 5; branch += 1) {
+        const t = 0.2 + branch * 0.13;
+        const by = baseY - stemHeight * t;
+        const direction = branch % 2 === 0 ? 1 : -1;
+        context.beginPath();
+        context.moveTo(stemX, by);
+        context.quadraticCurveTo(stemX + direction * coral.width * 0.5, by - 3, stemX + direction * coral.width * 0.67, by - coral.width * 0.22);
+        context.stroke();
+      }
+    } else {
+      context.fillStyle = `hsla(${coral.hue} 68% 58% / 0.82)`;
+      for (let cluster = 0; cluster < 5; cluster += 1) {
+        const x = stemX + Math.sin(cluster * 2.4 + coral.phase) * coral.width * 0.5;
+        const y = baseY - stemHeight * (0.24 + (cluster % 3) * 0.2);
+        const radius = coral.width * (0.22 + (cluster % 2) * 0.07);
+        context.beginPath();
+        context.arc(x, y, radius, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = `hsla(${coral.hue + 10} 95% 77% / 0.72)`;
+        context.beginPath();
+        context.arc(x - radius * 0.17, y - radius * 0.2, radius * 0.34, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = `hsla(${coral.hue} 68% 58% / 0.82)`;
+      }
+    }
+
+    context.restore();
+  }
+
+  function drawSpores(time) {
+    for (const spore of spores) {
+      if (spore.found) continue;
+      const floatY = spore.y + Math.sin(time * 1.4 + spore.phase) * 7;
+      const flicker = 0.72 + Math.sin(time * 2.3 + spore.phase) * 0.2;
+      context.save();
+      context.globalAlpha = flicker;
+      context.shadowColor = "#b8ffd6";
+      context.shadowBlur = 17;
+      context.fillStyle = "#c3ffdc";
+      context.beginPath();
+      context.arc(spore.x, floatY, spore.size + 1, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "rgba(198, 255, 222, 0.4)";
+      context.beginPath();
+      context.arc(spore.x, floatY, spore.size * 2.4, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    }
+  }
+
+  function drawParticles() {
+    for (const particle of particles) {
+      context.globalAlpha = particle.alpha * (0.7 + Math.sin(elapsed + particle.phase) * 0.2);
+      context.fillStyle = "#d2ffe3";
+      context.beginPath();
+      context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.globalAlpha = 1;
+  }
+
+  function drawBarge(time) {
+    const bob = Math.sin(time * 2.1) * 2;
+    const x = barge.x;
+    const y = barge.y + bob;
+
+    context.save();
+    context.translate(x, y);
+    context.shadowColor = "rgba(93, 255, 211, 0.5)";
+    context.shadowBlur = 18;
+
+    const engine = context.createRadialGradient(-33, 6, 2, -33, 6, 28);
+    engine.addColorStop(0, "rgba(133, 255, 204, 0.85)");
+    engine.addColorStop(1, "rgba(71, 240, 199, 0)");
+    context.fillStyle = engine;
+    context.beginPath();
+    context.ellipse(-35, 7, 31, 14, 0, 0, Math.PI * 2);
+    context.fill();
+
+    context.shadowBlur = 7;
+    context.fillStyle = "#d7cba3";
+    context.strokeStyle = "#fff0c7";
+    context.lineWidth = 1.3;
+    context.beginPath();
+    context.moveTo(-37, 2);
+    context.lineTo(34, 2);
+    context.lineTo(26, 15);
+    context.quadraticCurveTo(0, 21, -28, 14);
+    context.closePath();
+    context.fill();
+    context.stroke();
+
+    context.fillStyle = "#384e4c";
+    context.fillRect(-18, -12, 30, 14);
+    context.fillStyle = "#78d8c0";
+    context.fillRect(-14, -9, 8, 8);
+    context.fillRect(-3, -9, 10, 8);
+    context.fillStyle = "#e3d6af";
+    context.fillRect(-22, -15, 36, 3);
+    context.fillStyle = "#ffe4a0";
+    context.beginPath();
+    context.arc(14, -13, 2.2, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "rgba(225, 238, 203, 0.78)";
+    context.font = "7px 'DM Mono', monospace";
+    context.fillText("CC—01", -16, 11);
+
+    context.strokeStyle = "rgba(154, 255, 222, 0.8)";
+    context.lineWidth = 1.5;
+    const propellerWobble = Math.sin(time * 22) * 5;
+    context.beginPath();
+    context.moveTo(-31, 9);
+    context.lineTo(-40, 6 + propellerWobble);
+    context.moveTo(-40, 6 + propellerWobble);
+    context.lineTo(-44, 1 + propellerWobble);
+    context.moveTo(-40, 6 + propellerWobble);
+    context.lineTo(-44, 12 + propellerWobble);
+    context.stroke();
+
+    context.restore();
+  }
+
+  function drawPulses() {
+    for (let index = pulses.length - 1; index >= 0; index -= 1) {
+      const pulse = pulses[index];
+      const progress = pulse.age / 0.85;
+      const radius = progress * Math.max(width, height) * 0.72;
+      context.save();
+      context.globalAlpha = (1 - progress) * 0.75;
+      context.strokeStyle = "#a9ffd0";
+      context.lineWidth = 2.5 * (1 - progress) + 0.5;
+      context.shadowColor = "#8fffc6";
+      context.shadowBlur = 15;
+      context.beginPath();
+      context.arc(pulse.x, pulse.y, radius, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+    }
+  }
+
+  function draw() {
+    if (!width || !height) return;
+    context.clearRect(0, 0, width, height);
+    drawBackground(elapsed);
+    drawSeabed(elapsed);
+    for (const coral of coralBeds) drawCoral(coral, elapsed);
+    drawSpores(elapsed);
+    drawParticles();
+    drawPulses();
+    drawBarge(elapsed);
+  }
+
+  function update(delta) {
+    elapsed += delta;
+    if (mode !== "playing") return;
+    for (let index = pulses.length - 1; index >= 0; index -= 1) {
+      pulses[index].age += delta;
+      if (pulses[index].age >= 0.85) pulses.splice(index, 1);
+    }
+
+    let horizontal = 0;
+    let vertical = 0;
+    if (keysDown.has("ArrowLeft") || keysDown.has("a") || touchDown.has("left")) horizontal -= 1;
+    if (keysDown.has("ArrowRight") || keysDown.has("d") || touchDown.has("right")) horizontal += 1;
+    if (keysDown.has("ArrowUp") || keysDown.has("w") || touchDown.has("up")) vertical -= 1;
+    if (keysDown.has("ArrowDown") || keysDown.has("s") || touchDown.has("down")) vertical += 1;
+
+    const magnitude = Math.hypot(horizontal, vertical) || 1;
+    const acceleration = 580;
+    const maxSpeed = 215;
+    barge.vx += (horizontal / magnitude) * acceleration * delta;
+    barge.vy += (vertical / magnitude) * acceleration * delta;
+    barge.vx *= Math.pow(0.04, delta);
+    barge.vy *= Math.pow(0.04, delta);
+    barge.vx = Math.max(-maxSpeed, Math.min(maxSpeed, barge.vx));
+    barge.vy = Math.max(-maxSpeed, Math.min(maxSpeed, barge.vy));
+    barge.x += barge.vx * delta;
+    barge.y += barge.vy * delta;
+    barge.x = Math.max(53, Math.min(width - 52, barge.x));
+    barge.y = Math.max(80, Math.min(height * 0.8 - 37, barge.y));
+
+    for (const particle of particles) {
+      particle.y -= particle.speed * delta;
+      particle.x += (particle.drift + Math.sin(elapsed + particle.phase) * 3) * delta;
+      if (particle.y < -5) {
+        particle.y = height + 5;
+        particle.x = Math.random() * width;
+      }
+      if (particle.x < -5) particle.x = width + 5;
+      if (particle.x > width + 5) particle.x = -5;
+    }
+
+    let newlyFound = 0;
+    for (const spore of spores) {
+      if (spore.found) continue;
+      const driftY = spore.y + Math.sin(elapsed * 1.4 + spore.phase) * 7;
+      if (Math.hypot(spore.x - barge.x, driftY - barge.y) < barge.radius + spore.size + 7) {
+        spore.found = true;
+        newlyFound += 1;
+      }
+    }
+
+    if (newlyFound) {
+      collected += newlyFound;
+      sporeCount.textContent = String(collected).padStart(2, "0");
+      announcement.textContent = newlyFound === 1 ? "Glow spore collected." : `${newlyFound} glow spores collected.`;
+      if (announceTimer) window.clearTimeout(announceTimer);
+      announceTimer = window.setTimeout(() => {
+        announcement.textContent = "";
+      }, 1800);
+    }
+
+    depthValue.textContent = String(Math.max(8, Math.round(18 + (barge.y / height - 0.53) * 34))).padStart(3, "0");
+  }
+
+  function frame(timestamp) {
+    const delta = Math.min((timestamp - (lastFrame || timestamp)) / 1000, 0.04);
+    lastFrame = timestamp;
+    update(delta);
+    draw();
+    window.requestAnimationFrame(frame);
+  }
+
+  function setMode(nextMode) {
+    mode = nextMode;
+    const isPlaying = mode === "playing";
+    startOverlay.classList.toggle("is-hidden", mode !== "ready");
+    pauseOverlay.classList.toggle("is-hidden", mode !== "paused");
+    pauseButton.disabled = mode === "ready";
+    pauseButton.querySelector(".pause-label").textContent = isPlaying ? "PAUSE" : "RESUME";
+    pauseButton.setAttribute("aria-label", isPlaying ? "Pause game" : "Resume game");
+    statusText.textContent = mode === "playing" ? "DIVE IN PROGRESS" : mode === "paused" ? "DIVE PAUSED" : "READY TO DIVE";
+    if (mode !== "playing") {
+      keysDown.clear();
+      touchDown.clear();
+    }
+  }
+
+  function startGame() {
+    setMode("playing");
+    canvas.focus({ preventScroll: true });
+  }
+
+  function pauseGame() {
+    setMode(mode === "playing" ? "paused" : "playing");
+  }
+
+  function sendSonar() {
+    if (mode !== "playing") return;
+    pulses.push({ x: barge.x, y: barge.y, age: 0 });
+    for (const spore of spores) {
+      if (!spore.found && Math.hypot(spore.x - barge.x, spore.y - barge.y) < Math.min(width, height) * 0.32) {
+        spore.found = true;
+        collected += 1;
+        sporeCount.textContent = String(collected).padStart(2, "0");
+        announcement.textContent = "Sonar found a nearby glow spore.";
+        if (announceTimer) window.clearTimeout(announceTimer);
+        announceTimer = window.setTimeout(() => {
+          announcement.textContent = "";
+        }, 1800);
+      }
+    }
+  }
+
+  startButton.addEventListener("click", startGame);
+  resumeButton.addEventListener("click", () => setMode("playing"));
+  pauseButton.addEventListener("click", pauseGame);
+  sonarButton.addEventListener("click", sendSonar);
+  touchSonarButton.addEventListener("click", sendSonar);
+
+  window.addEventListener("keydown", (event) => {
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(event.key)) event.preventDefault();
+    if (key === " " && !event.repeat) {
+      sendSonar();
+      return;
+    }
+    if ((key === "p" || key === "Escape") && !event.repeat && mode !== "ready") {
+      pauseGame();
+      return;
+    }
+    keysDown.add(key);
+  });
+
+  window.addEventListener("keyup", (event) => {
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    keysDown.delete(key);
+  });
+
+  window.addEventListener("blur", () => {
+    keysDown.clear();
+    touchDown.clear();
+  });
+
+  controlButtons.forEach((button) => {
+    const control = button.dataset.control;
+    button.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      touchDown.add(control);
+    });
+    const release = () => touchDown.delete(control);
+    button.addEventListener("pointerup", release);
+    button.addEventListener("pointercancel", release);
+    button.addEventListener("lostpointercapture", release);
+  });
+
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+  window.requestAnimationFrame(frame);
+})();
